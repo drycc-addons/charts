@@ -1,5 +1,12 @@
 # drycc addons charts — Agent Instructions
 
+> Component of the Drycc Workflow platform. `../../workflow/AGENTS.md` defines
+> the platform-wide rules — Language, commit format, design and test
+> discipline, the Controller API contract, CI-injected build variables
+> (DEV_REGISTRY/CODENAME), and the integration architecture — and they
+> apply in full here. This file adds only the rules specific to this
+> repository; update it in the same commit that changes them.
+
 ## Adding a new operator-based addon
 
 When asked to migrate a third-party Kubernetes operator (RabbitMQ, MySQL, etc.):
@@ -16,17 +23,16 @@ When asked to migrate a third-party Kubernetes operator (RabbitMQ, MySQL, etc.):
 4. **TLS handling**: Check the operator's source code for `tls-port` + `port 0` (TLS-only) vs mixed mode. If TLS-only, keep `tls.enabled` toggleable — never force-enable.
 5. **Self-signed cert**: If the operator requires a pre-existing secret, generate one in the chart using `genCA` + `genSignedCert`. Use `lookup` to preserve certs on upgrade. Inspect operator source for Service naming to set correct SANs.
 6. **Classes declaration**: Create `classes/files/<name>/` directory with three files (see directory structure below). The templates in `classes/templates/` automatically generate XRD, Composition, and AddonClass.
-7. **Helm v4**: Do NOT include `engine: gotpl` in Chart.yaml (strict parser rejects it).
+7. **Chart.yaml hygiene**: no `engine: gotpl`, values documented with `## @param` — platform Helm chart hygiene rules (see `../../workflow/AGENTS.md`).
 8. **XRD schema validation**: Add `classes/files/<name>/schema.yaml` with OpenAPI v3 schema for `spec.parameters`. Only include fields from `allowCreate` / `allowUpdate`. The XRD admission controller validates user input against this schema.
 
 ## Architecture overview
 
 ```
-classes/files/<name>/          →  addon declaration (directory layout)
+classes/files/<name>/          →  addon declaration
   meta.yaml                    →  kind, registry, chart info
   schema.yaml                  →  OpenAPI v3 schema for XRD admission validation
   plans.yaml                   →  plan definitions
-classes/files/<name>.yaml      →  legacy single-file layout (still supported)
 addons/<name>/                  →  renders one <Kind> CR (per-instance Helm chart)
 <Operator> + CRDs               →  installed separately, cluster-wide
 ```
@@ -41,7 +47,7 @@ which flows into the addon chart as helm values.
 ```
 addons/<name>/
   Chart.yaml          # No engine: gotpl (Helm v4)
-  values.yaml         # Top-level keys = CRD .spec fields. Use ## @param docs.
+  values.yaml         # Top-level keys = CRD .spec fields
   .helmignore
   templates/
     _helpers.tpl        # defines: <name>.name, <name>.labels, <name>.tlsSecretName
@@ -50,36 +56,15 @@ addons/<name>/
     NOTES.txt
 ```
 
-### Classes declaration (two layouts, both supported)
+### Classes declaration
 
-**Directory layout (preferred):**
+Each addon declares its class in a per-class directory:
 
 ```
 classes/files/<name>/
   meta.yaml             # kind, plural, description, registry, chart, chartVersion, providerConfigRef, storageModel, multiplierFrom, visiblePaths
   schema.yaml           # OpenAPI v3 schema for XRD admission validation (only allowPathFields)
   plans.yaml            # list of plan definitions
-```
-
-**Legacy single-file layout (still works):**
-
-```
-classes/files/<name>.yaml
-  kind: <Kind>
-  plural: <plural>
-  description: "<human-readable>"
-  registry: oci://registry.drycc.cc/charts
-  chart: <name>
-  chartVersion: "<version>"
-  providerConfigRef: drycc-addons
-  parameters:           # OpenAPI v3 schema (optional)
-  plans:
-    - name: "<plan-name>"
-      description: "..."
-      defaults:           # plan defaults, user can override via spec.parameters
-      overrides:          # platform-enforced, cannot be overridden by users
-      allowCreate:
-      allowUpdate:
 ```
 
 ### Plan field semantics
